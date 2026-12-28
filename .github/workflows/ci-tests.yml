@@ -54,7 +54,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: "📦 Install uv"
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: "🧰 Create venv and install the dev dependency group"
         run: |
           uv venv --python ${{ matrix.python-version }} .venv
@@ -89,7 +89,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: "📦 Install uv"
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: "🧰 Create venv and install the dev dependency group"
         run: |
           uv venv --python 3.11 .venv
@@ -109,7 +109,7 @@ jobs:
         with:
           persist-credentials: false
       - name: "📦 Install uv"
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: "🏗️ Build sdist and wheel"
         run: uv build --out-dir dist
       - name: "🧪 Wheel smoke"
@@ -131,7 +131,7 @@ jobs:
         with:
           persist-credentials: false
       - name: "📦 Install uv"
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: "🔎 actionlint"
         run: uvx --from actionlint-py==1.7.12.25 actionlint
       - name: "🛡️ zizmor"
