@@ -4309,7 +4309,14 @@
 <li><strong>Suites.</strong> <code>make gate</code> green on torch 2.14.1. The offline suite also passes on torch 2.16.0 under Python 3.13, in an environment installed from this tree without fvcore. The sweep of live and frozen goldens passes 50/50 on both, with no golden moved.</li>
 <li><strong>Red before.</strong> On torch 2.16.0 the unmodified tree fails at import with <code>AttributeError: module 'torch.jit' has no attribute 'script'</code>. With only that import neutralised, <code>test_mixed_rotated_boxes_match_scalar_path_bits[64.0-40]</code> and <code>test_multiple_cpu_clips_share_clipping_and_refits</code> fail.</li>
 <li><strong>Wheel.</strong> Installed alone with torch 2.16.0, all five commands print their help.</li>
-<li><strong>Not verified here.</strong> CUDA and MPS on torch 2.16: <code>make gate-gpu</code> was not run. <code>test_jit_trace_keeps_native_data_dependencies</code> needs <code>torch.jit.trace</code> and is skipped where torch no longer has it.</li>
+<li><strong>CUDA, partial.</strong> <code>make gate-gpu</code> was run in shards of at most 440 s on commit <code>d42deb6</code>, on a Colab Tesla T4 (Python 3.11, torch 2.16.0+cu132, driver 580.82.07); it is not a green gate.<ul>
+<li>Marked tests outside the training and notebook runs: 314 passed, 47 failed, 144 skipped.</li>
+<li>All 47 failures are BF16 cases stopped by one cuDNN error, <code>GET was unable to find an engine to execute this computation</code>. The likely cause is the T4, which has no native BF16; no control run on another card or an older torch confirms it.</li>
+<li>Of the skips, 142 need the fused Triton backend, which requires compute capability 8 and so declines a T4, one needs two CUDA devices, and <code>test_jit_trace_keeps_native_data_dependencies</code> needs <code>torch.jit.trace</code>, which torch 2.16 removed.</li>
+<li>The four overfit training gates and the five accelerator goldens did not finish within 440 s, so they gave no verdict. The 50 offline goldens pass on that machine.</li>
+</ul>
+</li>
+<li><strong>Not verified here.</strong> On torch 2.16: BF16 graph replay, fused assignment and fused HSV, the overfit gates, the accelerator goldens, the full notebook runs, and MPS. An A100 and an L4 were requested for the same shards, and Colab had no capacity for either.</li>
 </ul>
 
 
