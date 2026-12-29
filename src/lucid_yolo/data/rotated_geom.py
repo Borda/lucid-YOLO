@@ -238,7 +238,11 @@ def polygons_to_rboxes(polygons: Tensor) -> Tensor:
     first_len = (lengths[:, 0] + lengths[:, 2]) / 2
     second_len = (lengths[:, 1] + lengths[:, 3]) / 2
     first_dir = (edges[:, 0] - edges[:, 2]) / 2
-    theta = torch.atan2(first_dir[:, 1], first_dir[:, 0])
+    # torch's CPU float32 `atan2` has a vectorized and a scalar kernel that differ in the last bits, and which one runs
+    # depends on memory layout, batch size and torch release. Evaluating in float64 and narrowing gives a box the same
+    # angle alone or in a batch. Accelerators keep the native dtype: MPS has no float64.
+    wide = first_dir.double() if first_dir.device.type == "cpu" else first_dir
+    theta = torch.atan2(wide[:, 1], wide[:, 0]).to(first_dir.dtype)
     # `canonicalize` swaps the pair round when the second one turned out to be longer, which is why the first pair may
     # be handed over as `w` unconditionally.
     return canonicalize(torch.stack([*polygons.mean(dim=1).unbind(dim=1), first_len, second_len, theta], dim=1))

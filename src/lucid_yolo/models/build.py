@@ -11,10 +11,11 @@ name and the class count, and the compound-scaling multipliers come from :func:`
 
 **Two measured reporting conventions (WP-023), both matching the R1 Table 7 / dual-assignment lineage (R6):**
 
-1. *FLOPs are conventional GFLOPs* = ``2 x`` the fvcore multiply-accumulate (MAC) count.
-   :class:`fvcore.nn.FlopCountAnalysis` tallies one MAC per count; the raw MAC total lands ~48% below Table 7 for
-   every scale, and doubling it (the conventional "FLOP = one multiply + one add" definition) lands within tolerance.
-   :func:`count_flops` therefore returns ``2 x`` the MAC total.
+1. *FLOPs are conventional GFLOPs* = ``2 x`` the multiply-accumulate (MAC) count. The raw MAC total lands ~48% below
+   Table 7 for every scale, and doubling it (the conventional "FLOP = one multiply + one add" definition) lands within
+   tolerance. :func:`count_flops` therefore returns ``2 x`` the MAC total. Four operator families are counted:
+   convolutions and matrix products at one MAC per multiply-add, affine batch norm at two per element, nearest-neighbour
+   upsampling at one per output element. Everything else (activations, additions, pooling, softmax) counts zero.
 
 2. *Params count the full trained model, FLOPs count the deployed inference model.* The dual head owns two structurally
    identical branches (one-to-one and one-to-many); the one-to-many branch exists only to supervise training and is
@@ -31,13 +32,14 @@ Provenance: R1 Table 7, R6. Assumptions: A3, A4, A28, A29.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from dataclasses import fields as dataclass_fields
-from typing import ClassVar, cast
+from typing import Any, ClassVar
 
 import torch
-from fvcore.nn import FlopCountAnalysis
 from torch import Tensor, nn
+from torch.utils.flop_counter import FlopCounterMode
 
 from lucid_yolo.models.backbone import DetectionBackbone
 from lucid_yolo.models.heads import (
@@ -853,95 +855,84 @@ def count_params(module: nn.Module) -> int:
     return sum(param.numel() for param in module.parameters())
 
 
-def _tensor_fields(output: DualHeadOutput | SegmentOutput) -> tuple[Tensor, ...]:
-    """Flatten a dataclass output's tensor fields, in declaration order.
-
-    The field list is **derived** from :func:`dataclasses.fields` rather than written out. Two hand-maintained
-    enumerations stood here before, and they had already drifted: the segmentation one listed ten fields where the
-    detection one listed twelve, silently dropping the four keypoint fields. Since :func:`build_detection_stages`
-    accepts ``num_coeffs`` and ``num_keypoints`` together, a coefficient-and-keypoint model is constructible today,
-    and its point stems would have been absent from the traced graph — a FLOP tally quietly missing a whole subgraph.
-    Deriving the list makes that class of omission unrepresentable.
-
-    Nested dataclass fields are flattened in place (this is how :class:`SegmentOutput` reaches the
-    :class:`~lucid_yolo.models.heads.DualHeadOutput` it holds); the recursion covers the two output dataclasses named
-    in the signature rather than any dataclass, so a *third* one nested here later needs adding to both. That is a
-    type-level edit a type checker will point at, unlike the per-field omission this replaced. ``None`` fields — an
-    optional branch that was not built, or the training-only semantic head at eval (A17) — are dropped. Dropping them
-    is safe for a FLOP tally, which reads the traced graph rather than the returned values.
+def _batch_norm_flops(input_shape: torch.Size, weight_shape: torch.Size | None, *_args: Any, **_kwargs: Any) -> int:
+    """Count an eval-mode batch norm: two MACs per element with affine weights, one without.
 
     Args:
-        output: A :class:`~lucid_yolo.models.heads.DualHeadOutput` or :class:`SegmentOutput` instance.
+        input_shape: Shape of the normalized input.
+        weight_shape: Shape of the affine scale, or ``None`` for a norm built without one.
 
     Returns:
-        The present tensors, in dataclass declaration order, depth first.
+        The FLOP count, at two FLOPs per MAC.
 
     Examples:
         ```pycon
         >>> import torch
-        >>> from lucid_yolo.models.heads import DualHeadOutput
-        >>> out = DualHeadOutput(torch.zeros(1), torch.zeros(2), torch.zeros(3), torch.zeros(4))
-        >>> [tensor.numel() for tensor in _tensor_fields(out)]  # optional fields dropped
-        [1, 2, 3, 4]
+        >>> features = torch.Size([1, 4, 2, 2])
+        >>> _batch_norm_flops(features, torch.Size([4])), _batch_norm_flops(features, None)
+        (64, 32)
 
         ```
     """
-    collected: list[Tensor] = []
-    for field in dataclass_fields(output):
-        value = getattr(output, field.name)
-        if isinstance(value, Tensor):
-            collected.append(value)
-        elif isinstance(value, DualHeadOutput | SegmentOutput):
-            collected.extend(_tensor_fields(value))
-    return tuple(collected)
+    return 2 * math.prod(input_shape) * (1 if weight_shape is None else 2)
 
 
-class _TupleOutputAdapter(nn.Module):
-    """Wrap a module so its forward returns a tuple, for FLOP tracing.
-
-    :class:`fvcore.nn.FlopCountAnalysis` traces through :func:`torch.jit.trace`, which rejects dataclass outputs like
-    :class:`~lucid_yolo.models.heads.DualHeadOutput` and :class:`SegmentOutput`. This adapter unpacks such an output
-    to a plain tuple of tensors (leaving already-tensor/tuple outputs untouched) so the trace succeeds; it adds no
-    compute of its own.
+def _upsample_flops(_input_shape: torch.Size, *_args: Any, out_shape: torch.Size, **_kwargs: Any) -> int:
+    """Count a nearest-neighbour upsampling: one MAC per output element.
 
     Args:
-        module: The module whose forward FLOPs are to be counted.
+        _input_shape: Shape of the input, which the count does not depend on.
+        out_shape: Shape of the upsampled output.
+
+    Returns:
+        The FLOP count, at two FLOPs per MAC.
+
+    Examples:
+        ```pycon
+        >>> import torch
+        >>> _upsample_flops(torch.Size([1, 4, 2, 2]), out_shape=torch.Size([1, 4, 4, 4]))
+        128
+
+        ```
     """
+    return 2 * math.prod(out_shape)
 
-    def __init__(self, module: nn.Module) -> None:
-        super().__init__()
-        self.module = module
 
-    def forward(self, image: Tensor) -> tuple[Tensor, ...] | Tensor:
-        """Run the wrapped module and flatten a dataclass output to a tuple.
+def _extra_flop_formulas() -> dict[Any, Any]:
+    """Map the operators :class:`~torch.utils.flop_counter.FlopCounterMode` leaves at zero to their formulas.
 
-        Args:
-            image: Input image batch forwarded verbatim to the wrapped module.
+    Each formula is registered under the operator packet *and* under its default overload. The counter reads formulas by
+    packet, but some releases (2.14 among them) decide whether to decompose an operator first by looking up the
+    overload; registered under the packet alone, batch norm and upsampling silently count zero there.
 
-        Returns:
-            The wrapped module's output as a tensor tuple when it is a :class:`~lucid_yolo.models.heads.DualHeadOutput`
-            or a :class:`SegmentOutput`, otherwise unchanged. Optional fields that are ``None`` are dropped: the
-            coefficient tensors are absent unless the head was built with ``num_coeffs``, the angle tensors unless it
-            was built with ``predict_angle``, the keypoint and keypoint-sigma tensors unless it was built with
-            ``num_keypoints``, and the auxiliary semantic logits are always ``None`` here because FLOP counting runs
-            in eval mode (A17). Dropping them is safe for a FLOP tally, which reads the traced graph rather than the
-            returned values.
-        """
-        output = self.module(image)
-        if isinstance(output, DualHeadOutput | SegmentOutput):
-            return _tensor_fields(output)
-        return cast("tuple[Tensor, ...] | Tensor", output)
+    Returns:
+        The ``custom_mapping`` argument for the counter.
+
+    Examples:
+        ```pycon
+        >>> import torch
+        >>> formulas = _extra_flop_formulas()
+        >>> torch.ops.aten.upsample_nearest2d in formulas, torch.ops.aten.upsample_nearest2d.default in formulas
+        (True, True)
+
+        ```
+    """
+    formulas = {
+        torch.ops.aten.native_batch_norm: _batch_norm_flops,
+        torch.ops.aten.upsample_nearest2d: _upsample_flops,
+    }
+    return {key: formula for packet, formula in formulas.items() for key in (packet, packet.default)}
 
 
 def count_flops(module: nn.Module, img_size: int = _DEFAULT_IMG_SIZE) -> float:
     """Count a module's forward GFLOPs at a square input, in units of 1e9.
 
-    Runs :class:`fvcore.nn.FlopCountAnalysis` on a single zero image of side ``img_size``. fvcore tallies
-    multiply-accumulate operations (one MAC per count); this returns ``2 x`` that total so the result is
-    *conventional* GFLOPs (one multiply + one add = 2 FLOPs), which is what R1 Table 7 reports — the raw MAC total
-    lands ~48% low, doubling lands within tolerance (measured convention, WP-023; see the module docstring). fvcore's
-    JIT trace rejects the :class:`~lucid_yolo.models.heads.DualHeadOutput` dataclass, so a dataclass-output module is
-    wrapped to flatten it; tensor/tuple outputs (e.g. :meth:`Detector.deploy`) pass through untouched.
+    Runs one forward on a single zero image of side ``img_size`` under
+    :class:`torch.utils.flop_counter.FlopCounterMode`, extended with the batch-norm and upsampling formulas torch does
+    not ship. The result is *conventional* GFLOPs (one multiply + one add = 2 FLOPs), which is what R1 Table 7
+    reports — the raw MAC total lands ~48% low, doubling lands within tolerance (measured convention, WP-023; see the
+    module docstring for what each operator family costs). The counter observes dispatched operators, so a module may
+    return any type, dataclasses included.
 
     For R1 Table 7 fidelity, pass the deployed inference model (``build_detector(v).deploy()``), whose GFLOPs exclude
     the training-only one-to-many branch (see the module docstring); passing the full :class:`Detector` counts both
@@ -974,12 +965,9 @@ def count_flops(module: nn.Module, img_size: int = _DEFAULT_IMG_SIZE) -> float:
     module.eval()
     image = torch.zeros(1, 3, img_size, img_size)
     try:
-        with torch.no_grad():
-            analysis = FlopCountAnalysis(_TupleOutputAdapter(module), image)
-            analysis.unsupported_ops_warnings(False)
-            analysis.uncalled_modules_warnings(False)
-            total = analysis.total()
+        with torch.no_grad(), FlopCounterMode(display=False, custom_mapping=_extra_flop_formulas()) as counter:
+            module(image)
     finally:
         for name, submodule in module.named_modules():
             submodule.training = modes[name]
-    return 2.0 * float(total) / 1e9
+    return float(counter.get_total_flops()) / 1e9

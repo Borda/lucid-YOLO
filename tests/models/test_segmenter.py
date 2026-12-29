@@ -208,14 +208,11 @@ def test_fused_feature_shared_by_prototype_and_auxiliary_branches() -> None:
     assert received["protonet"] is received["semantic"]
 
 
-def test_flop_counting_traces_both_full_and_deployed_models() -> None:
-    """Both segmentation dataclass outputs survive the fvcore JIT trace.
+def test_flop_counting_covers_full_and_deployed_models() -> None:
+    """A model returning a dataclass can be counted, whole and deployed.
 
-    ``FlopCountAnalysis`` traces through ``torch.jit.trace``, which rejects dataclass outputs outright, so every new
-    dataclass on a countable forward path has to be flattened by ``_TupleOutputAdapter``. Before this gate the adapter
-    knew only ``DualHeadOutput``, and counting the full ``Segmenter`` raised ``RuntimeError: ... received an input of
-    unsupported type: SegmentOutput``. The full model must also cost strictly more than its deployed view, since deploy
-    drops the one-to-many and auxiliary branches.
+    The full model must cost strictly more than its deployed view, since deploy drops the one-to-many and auxiliary
+    branches.
     """
     model = Segmenter(_VARIANT, num_classes=_NUM_CLASSES, num_coeffs=_NUM_COEFFS).eval()
 

@@ -42,26 +42,10 @@ Why jsonargparse:
     said it would be, so ``--data_root`` is now the only spelling any shipped command answers to (WP-110).
 """
 
-import warnings
-
-# Imported ahead of the block below, never inside it: `catch_warnings` restores the filter list it found on entry, so
-# the filters torch installs on its first import would be discarded with the block if that first import happened there.
-import torch  # noqa: F401
-
-# fvcore.nn.focal_loss scripts its loss functions while it is imported, which these imports reach through the model
-# builder. The filter lives only as long as the block, so usage text prints without that dependency's FutureWarning
-# while every later `torch.jit.script` call -- a library user's own included -- still warns.
-with warnings.catch_warnings():
-    warnings.filterwarnings(
-        "ignore",
-        message=r"^`torch\.jit\.script` is deprecated\. Please switch to `torch\.compile` or `torch\.export`\.$",
-        category=FutureWarning,
-        module=r"^torch\.jit\._script$",
-    )
-    from lucid_yolo.cli.data import main as data_main
-    from lucid_yolo.cli.eval import main as eval_main
-    from lucid_yolo.cli.export import main as export_main
-    from lucid_yolo.cli.predict import main as predict_main
-    from lucid_yolo.cli.train import main as train_main
+from lucid_yolo.cli.data import main as data_main
+from lucid_yolo.cli.eval import main as eval_main
+from lucid_yolo.cli.export import main as export_main
+from lucid_yolo.cli.predict import main as predict_main
+from lucid_yolo.cli.train import main as train_main
 
 __all__ = ["data_main", "eval_main", "export_main", "predict_main", "train_main"]

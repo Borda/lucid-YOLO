@@ -283,6 +283,18 @@ class TestPolygonConversion:
         assert polygons.shape == (0, 4, 2)
         assert boxes.shape == (0, 5)
 
+    def test_batch_matches_single_quad_bits(self) -> None:
+        """A quad's box does not depend on how many quads are converted with it.
+
+        torch's float32 ``atan2`` picks a vectorized or a scalar kernel by memory layout, and a strided batch and a
+        single row take different ones from torch 2.16 on.
+        """
+        quads = rboxes_to_polygons(torch.rand(512, 5, generator=torch.Generator().manual_seed(7)) * 50 + 1)
+
+        singles = torch.cat([polygons_to_rboxes(quad) for quad in quads.split(1)])
+
+        assert torch.equal(polygons_to_rboxes(quads), singles)
+
 
 class TestPointsInRboxes:
     """Point-in-rotated-rect containment, the WP-061 assignment primitive (A25)."""

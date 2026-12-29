@@ -19,9 +19,6 @@ from lucid_yolo.cli import eval as eval_cli
 from lucid_yolo.data.tiles import build_tiles
 from lucid_yolo.ptl.module import DetectionLitModule
 
-#: The deprecation torch raises from ``torch.jit.script``, which fvcore triggers at import.
-_JIT_DEPRECATION = "`torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`."
-
 
 def _succeed(*_args: Any, **_kwargs: Any) -> int:
     """Stand in for an evaluation protocol that accepts any call and exits ``0``.
@@ -186,27 +183,10 @@ def test_build_tiles_suffix_defaults_to_library_default(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("module", ["eval", "data", "train", "predict"])
 def test_cli_import_avoids_jit_deprecation(module: str) -> None:
-    """CLI imports tolerate the known third-party JIT warning under warning-as-error."""
+    """CLI imports raise no ``FutureWarning``, the ``torch.jit.script`` deprecation included."""
     result = _run_interpreter(f"import lucid_yolo.cli.{module}", "-W", "error::FutureWarning")
     assert result.returncode == 0, result.stderr
     assert "torch.jit.script` is deprecated" not in result.stderr
-
-
-def test_cli_import_leaves_jit_deprecation_visible_to_user_code() -> None:
-    """After ``import lucid_yolo.cli``, a ``torch.jit.script`` deprecation still reaches its caller.
-
-    The CLI silences that warning only while its own imports run fvcore's import-time scripting. A filter left installed
-    would also swallow the warning for every function a library user scripts later, so the user-side emission -- same
-    message, category and module the filter matches -- must still raise under warning-as-error.
-    """
-    script = (
-        "import warnings\n"
-        "import lucid_yolo.cli\n"
-        f"warnings.warn_explicit({_JIT_DEPRECATION!r}, FutureWarning, 'user.py', 1, module='torch.jit._script')\n"
-    )
-    result = _run_interpreter(script, "-W", "error::FutureWarning")
-    assert result.returncode != 0
-    assert f"FutureWarning: {_JIT_DEPRECATION}" in result.stderr
 
 
 def test_eval_help_prints_no_future_warning() -> None:

@@ -54,7 +54,6 @@ dependencies = [
   # minor needs re-verifying against tests/eval/test_coco_eval.py::TestHotcocoParity
   # before it is allowed in -- the same reasoning R36 states for its own ceiling.
   "hotcoco>=0.5,<0.6",
-  "fvcore>=0.1.5",
   "pyyaml>=6.0",
   # Declared directly for the same reason as jsonargparse: Lightning brings it for the
   # training progress bar, and `lucid-data build-tiles` draws its own (WP-100).
@@ -315,7 +314,7 @@ warn_unreachable = true
 [[tool.mypy.overrides]]
 # Triton is an optional, untyped compiler: CPU-only tooling must also work
 # without its platform-specific wheel.
-module = ["faster_coco_eval.*", "fvcore.*", "torchvision.*", "triton.*"]
+module = ["faster_coco_eval.*", "torchvision.*", "triton.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

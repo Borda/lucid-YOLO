@@ -62,6 +62,10 @@ All notable changes to lucid-yolo are documented here, following the Keep a Chan
 
 ### Fixed
 
+- **The package imports on torch 2.16.** That release removes `torch.jit.script`, which fvcore calls while it is imported, so every `lucid_yolo` import and command failed. `count_flops` now uses torch's own `FlopCounterMode`, every GFLOP figure is unchanged, and fvcore is no longer a dependency (WP-219).
+
+- **A rotated box refitted from a polygon gets the same angle alone or in a batch.** torch's CPU float32 `atan2` rounds differently by memory layout, batch size and release, so `polygons_to_rboxes` evaluates it in float64 there; angles can move in their last float32 bits (WP-219).
+
 - **Subclass checkpoints load with `weights_only=True` after repeated hyperparameter saves.** A `DetectionLitModule` subclass calling `save_hyperparameters()` again keeps its task as a plain string in the checkpoint and logger snapshot, even when constructed with a `Task` member (WP-217).
 
 - **`DualLossOutput.alpha` records the weight the call used.** When a tensor `alpha` override is passed, as the compiled step and loss replay do, the output now carries that tensor instead of the `DualBranchLoss.alpha` attribute, which could disagree with the weight that produced the total (WP-212).

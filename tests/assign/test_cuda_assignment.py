@@ -637,6 +637,7 @@ def test_oversized_y_grid_declines_before_verified_launcher(launch: Mock, family
 
 
 @requires_fused_cuda
+@pytest.mark.skipif(not hasattr(torch.jit, "trace"), reason="torch 2.16 removed torch.jit.trace")
 def test_jit_trace_keeps_native_data_dependencies() -> None:
     """Tracing records tensor expressions instead of unobserved external kernel writes."""
     assigner = TaskAlignedAssigner(3, fused_assignment=True)

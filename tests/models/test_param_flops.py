@@ -19,6 +19,7 @@ R6/YOLOv10 reporting convention (see :mod:`lucid_yolo.models.build`).
 from __future__ import annotations
 
 import pytest
+import torch
 from scripts.check_goldens import DEFAULT_GOLDENS_DIR, check_golden
 
 from lucid_yolo.models import build_detector, build_obb_detector, build_segmenter, count_flops, count_params
@@ -223,6 +224,37 @@ def test_kp_params_flops_golden() -> None:
     keypoint golden minus the detection golden is exactly what the point stems cost. It certifies no published parity.
     """
     _assert_golden_reproduces("params_flops_kp.json")
+
+
+class _CountedOperators(torch.nn.Module):
+    """One layer of each operator family the counter prices, plus an activation it does not."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.conv = torch.nn.Conv2d(3, 4, kernel_size=1, bias=False)
+        self.norm = torch.nn.BatchNorm2d(4)
+        self.upsample = torch.nn.Upsample(scale_factor=2, mode="nearest")
+
+    def forward(self, image: torch.Tensor) -> torch.Tensor:
+        """Apply the four counted operators in sequence."""
+        features = torch.relu(self.upsample(self.norm(self.conv(image)))).flatten(2)
+        return features @ features.transpose(1, 2)
+
+
+def test_count_flops_prices_each_operator_family() -> None:
+    """Convolution, affine batch norm, upsampling and matmul each contribute their documented cost.
+
+    An operator the counter does not recognise adds zero without a warning, so the total is written out by hand: a
+    torch release that dispatches one of them under another name fails here rather than shrinking every GFLOP figure.
+    """
+    side = 8
+    pixels = side * side
+    conv = 3 * 4 * pixels
+    norm = 2 * 4 * pixels
+    upsample = 4 * 4 * pixels
+    matmul = 4 * 4 * 4 * pixels
+
+    assert count_flops(_CountedOperators(), img_size=side) == 2 * (conv + norm + upsample + matmul) / 1e9
 
 
 class TestCountFlopsTrainingMode:
