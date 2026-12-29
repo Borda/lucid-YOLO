@@ -4430,6 +4430,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#wp-219-torch-216-support" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WP-219 — torch 2.16 support
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4708,6 +4719,17 @@
     <span class="md-ellipsis">
       
         WP-218 — rules plus pointers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wp-219-torch-216-support" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WP-219 — torch 2.16 support
       
     </span>
   </a>
@@ -5545,6 +5567,19 @@
 <li><strong>CPU.</strong> <code>make gate</code> green on this commit's tree.</li>
 <li><strong>Preservation.</strong> A byte-exact backup of the original contract was taken before the change, and the result was compared against it twice: a sentence-level map of every original obligation to where it now lives, and an independent followability review asking where an agent reading only the new file would act differently. The review's 17 findings (rules present only in the rationale page, a broadened doctest exemption, an ambiguous skip condition, actors and examples dropped) were each restored in the contract, and a second review pass found none open. All rationale anchors resolve, and the commit-format example is byte-identical.</li>
 <li><strong>Not changed here.</strong> The contract names a <code>trailers</code> job in <code>lint.yml</code> as the enforcing owner of commit trailers; the review found no job of that name in the current workflow. The sentence is preserved as written, since correcting it is a CI question rather than a compression.</li>
+</ul>
+<p><a id="wp-219"></a></p>
+<h2 id="wp-219-torch-216-support">WP-219 — torch 2.16 support<a class="headerlink" href="#wp-219-torch-216-support" title="Permanent link">&para;</a></h2>
+<p><strong>Finding.</strong> CI on <code>main</code> went red on 2026-12-28 without a code change: the open <code>torch&gt;=2.4</code> requirement resolved to torch 2.16.0, which removes <code>torch.jit.script</code> and <code>torch.jit.trace</code>. <code>fvcore.nn</code> scripts two focal losses while it is imported, <code>models/build.py</code> imported it at module level for the FLOP counter, and so nothing in the package imported. fvcore's last release is <code>0.1.5.post20221221</code>, so there is no version to move to. Behind the import error sat a second, unrelated break: two rotated-clipping parity tests, where the batched route no longer matched the scalar route bit for bit.</p>
+<p><strong>FLOP counting.</strong> <code>count_flops</code> runs the model under <code>torch.utils.flop_counter.FlopCounterMode</code>, a public API present since before the torch 2.4 floor, with formulas for batch norm and nearest-neighbour upsampling, the two operators fvcore priced and torch leaves at zero. The A29 convention is unchanged and now states its own tally. The counter watches dispatched operators instead of tracing a graph, so the adapter that flattened dataclass outputs for the tracer is gone, as is the warning filter the CLI held around fvcore's import. Each formula is registered under the operator packet and its default overload: torch 2.14.1 looks up the overload before deciding to decompose, and with the packet alone it silently counted both operators as zero.</p>
+<p><strong>Polygon angles.</strong> torch's CPU float32 <code>atan2</code> has a vectorized and a scalar kernel that differ in the last bits. On 2.14.1 a strided batch and a single row take the same kernel and a contiguous batch takes the other; on 2.16.0 it is the reverse. No layout is right on both, so <code>polygons_to_rboxes</code> evaluates the angle in float64 on CPU and narrows it. Over 20,000 random directions the float32 form disagreed between batch and single, and between the two releases, 1,284 times; the float64 form never did. Angles move by last-bit float32 rounding against earlier releases. Accelerator inputs keep their native dtype.</p>
+<p><strong>Verification.</strong></p>
+<ul>
+<li><strong>Counts.</strong> Before fvcore was removed, both counters were run on all four tasks, full and deployed, at all five scales on torch 2.14.1, and at scale <code>n</code> on 2.4.1 and 2.16.0: every total is integer-equal. <code>test_count_flops_prices_each_operator_family</code> pins each family's cost against a hand-written sum.</li>
+<li><strong>Suites.</strong> <code>make gate</code> green on torch 2.14.1. The offline suite also passes on torch 2.16.0 under Python 3.13, in an environment installed from this tree without fvcore. The sweep of live and frozen goldens passes 50/50 on both, with no golden moved.</li>
+<li><strong>Red before.</strong> On torch 2.16.0 the unmodified tree fails at import with <code>AttributeError: module 'torch.jit' has no attribute 'script'</code>. With only that import neutralised, <code>test_mixed_rotated_boxes_match_scalar_path_bits[64.0-40]</code> and <code>test_multiple_cpu_clips_share_clipping_and_refits</code> fail.</li>
+<li><strong>Wheel.</strong> Installed alone with torch 2.16.0, all five commands print their help.</li>
+<li><strong>Not verified here.</strong> CUDA and MPS on torch 2.16: <code>make gate-gpu</code> was not run. <code>test_jit_trace_keeps_native_data_dependencies</code> needs <code>torch.jit.trace</code> and is skipped where torch no longer has it.</li>
 </ul>
 
 

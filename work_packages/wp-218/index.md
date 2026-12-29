@@ -2,9 +2,9 @@
 
 > Engineering log · [Phase 19 — Codebase audit remediation](https://borda.github.io/lucid-YOLO/engineering/phase-19-codebase-audit/)
 >
-> 🔗 Depends on [WP-217](https://borda.github.io/lucid-YOLO/work_packages/wp-217/) · Needed by none
+> 🔗 Depends on [WP-217](https://borda.github.io/lucid-YOLO/work_packages/wp-217/) · Needed by [WP-219](https://borda.github.io/lucid-YOLO/work_packages/wp-219/)
 >
-> ⬅️ [WP-217](https://borda.github.io/lucid-YOLO/work_packages/wp-217/) · [Roadmap](https://borda.github.io/lucid-YOLO/ROADMAP/)
+> ⬅️ [WP-217](https://borda.github.io/lucid-YOLO/work_packages/wp-217/) · [Roadmap](https://borda.github.io/lucid-YOLO/ROADMAP/) · [WP-219](https://borda.github.io/lucid-YOLO/work_packages/wp-219/) ➡️
 
 
 <a id="wp-218"></a>

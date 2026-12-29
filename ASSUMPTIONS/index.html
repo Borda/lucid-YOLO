@@ -4606,7 +4606,7 @@
 <tr>
 <td>A29</td>
 <td>R1 Table 7 param/FLOP counting convention</td>
-<td>GFLOPs = <strong>2x</strong> fvcore MACs (conventional one-multiply-plus-one-add FLOPs; raw MACs land ~48% low). <strong>Params</strong> count the full trained checkpoint (both dual-head branches); <strong>FLOPs</strong> count the deployed NMS-free inference model only (backbone+neck+one-to-one head — the one-to-many branch is training-only and never executed at E2E inference). Determined empirically by the <a href="../work_packages/wp-023/">WP-023</a> gate (trying raw-MAC and both-branch FLOPs is measurement, not iteration)</td>
+<td>GFLOPs = <strong>2x</strong> MACs (conventional one-multiply-plus-one-add FLOPs; raw MACs land ~48% low), where a MAC is one multiply-add of a convolution or matrix product, two per element of an affine batch norm, one per output element of a nearest-neighbour upsampling, and nothing else counts (<a href="../work_packages/wp-219/">WP-219</a> states the tally that fvcore supplied until then; every count is unchanged). <strong>Params</strong> count the full trained checkpoint (both dual-head branches); <strong>FLOPs</strong> count the deployed NMS-free inference model only (backbone+neck+one-to-one head — the one-to-many branch is training-only and never executed at E2E inference). Determined empirically by the <a href="../work_packages/wp-023/">WP-023</a> gate (trying raw-MAC and both-branch FLOPs is measurement, not iteration)</td>
 <td>R6 (dual-assignment inference); R1 Table 7</td>
 <td>Param/FLOP gate (Phase 2) — <code>test_det_vs_table7</code></td>
 <td>active</td>
